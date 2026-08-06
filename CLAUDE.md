@@ -75,7 +75,123 @@ Remaining steps, in order:
    side-by-side comparison (`build_source_reference_spheres` in
    `src/spheres/motion.py`, distinct blue material). Verified the two
    characters' sphere X-ranges don't overlap across the animation.
-4. Implement solving penetrations (paper-sup.pdf, Section 6.2).
-5. Implement FABRIK (paper-sup.pdf, end of Section 6.2).
+4. [done] Implement solving penetrations (paper-sup.pdf, Section 6.2).
+   Added to `src/spheres/motion.py` (`joint_parent_map`, `joint_path`,
+   `rest_edge_lengths`, `geodesic_distance`, `solve_penetrations`,
+   `build_penetration_solved_scene`) + `solve_penetrations.py`, layered
+   on top of TODO 3. Per frame, after the single rigid Section-6.1 shift:
+   any joint the source also has grounded gets snapped to exactly match
+   the source's own height for it (Eq. 18 branch 1); any joint still
+   penetrating the ground (height <= 0) gets pushed up to Z=0 (Eq. 18
+   branch 2); both corrections propagate to the rest of the body via
+   geodesic-distance-weighted interpolation along the skeleton toward the
+   anchor contact joint (Eq. 19-20), rather than only moving the exact
+   joints that needed it. The 22-joint parent tree (skeleton.mentioned_
+   bones()) is derived automatically from skeleton.py's own *_LINKS
+   lists, arms anchored to Spine2 and legs to Hips (clavicles aren't
+   tracked as their own joint in our reduced set). Note: Eq. 19's
+   "Par(j)" branch is ambiguous in the extracted PDF text (garbled
+   subscript, likely OCR) -- implemented as "an off-chain joint inherits
+   its own nearest on-chain ancestor's value," the structurally sensible
+   reading. This intentionally breaks bone-length rigidity (that's what
+   FABRIK / TODO 5 restores, not applied here), so some visible
+   stretching is expected at this stage, not a bug.
+   Ran on Lewis/Ortiz -> `out/solve_penetrations_Lewis.blend`,
+   `out/solve_penetrations_Ortiz.blend` (also includes the same YBot
+   +1.5m-X reference spheres as TODO 3). Verified numerically against
+   TODO 3's output: lowest-sphere-bottom mean penetration improved from
+   -1.87cm/-3.36cm (Lewis/Ortiz) to -1.07cm/-1.07cm, and frames with
+   >1cm penetration dropped from 201/198 (out of 201) to 56/56 for each
+   character respectively. Also double-checked an apparent bug (Lewis
+   and Ortiz hitting the *exact* same worst-case value, -3.55cm, at the
+   same frame/joint) -- confirmed correct, not a coincidence: that joint
+   (LeftFoot) is in the source's own landed set, so both characters'
+   corrected height is set to literally equal the source's height for
+   it, independent of target proportions, by construction (Eq. 18).
+5. [done] Implement FABRIK (paper-sup.pdf, end of Section 6.2). Added to
+   `src/spheres/motion.py` (`fabrik_chain`, `apply_fabrik`,
+   `build_fabrik_scene`) + `fabrik.py`, layered on top of TODO 4. Textbook
+   FABRIK (Aristidou & Lasenby 2011) -- not the Heron's-formula 3-link/
+   4-link algorithm from the paper's Algorithm 1/2, which turned out on
+   closer reading to be Section 8 material (TODO 6), not Section 6.2;
+   Section 6.2 itself just says "a FABRIK step is applied" with no custom
+   pseudocode. TODO 4's per-joint-corrected (bone-length-violating) joint
+   positions become the input: `apply_fabrik` treats them as the desired
+   pose and solves 5 chains -- spine (Hips -> Head) first, anchored at
+   Hips, then each limb (anchored at Hips for legs / the just-solved
+   Spine2 for arms) -- so the shared spine joints get resolved once, not
+   clobbered by multiple independent chain solves. Each joint's sphere
+   group gets shifted by however much FABRIK moved that joint, in full
+   3D now (generalizing TODO 4's Z-only shift). Handles unreachable
+   targets (chain shorter than the distance to reach) by fully extending
+   in a straight line instead of iterating.
+   Verified `fabrik_chain` in isolation first (reachable target: bone
+   lengths preserved exactly, root fixed, end effector converges within
+   tolerance; unreachable target: straight-line extension, exact bone
+   lengths). Ran on Lewis/Ortiz -> `out/fabrik_Lewis.blend`,
+   `out/fabrik_Ortiz.blend` (also includes the YBot +1.5m-X reference).
+   Bug caught + fixed during verification: `fabrik_chain`'s convergence
+   check ran *before* any forward/backward pass, so when the fed-in
+   target already equals the end effector's current position (our
+   pipeline's normal case -- TODO 4's desired position for the leaf
+   IS the target), the loop exited on iteration 0 without ever running a
+   pass, silently leaving intermediate joints untouched (max bone-length
+   error unchanged at ~2.1cm across sample frames, both characters).
+   Caught via an isolated regression test with a deliberately-violating
+   chain + trivial (already-reached) target. Fixed by moving the
+   convergence check to *after* the pass, guaranteeing at least one full
+   pass always runs. After the fix, max bone-length error across sample
+   frames is exactly 0.000000m for both characters (down from ~2.1cm),
+   and ground-clearance stayed comparable to TODO 4's (mean -0.94cm/
+   -1.01cm vs. TODO 4's -1.07cm/-1.07cm for Lewis/Ortiz) -- confirming
+   FABRIK's rigidity fix didn't regress the penetration solving. Visual
+   check left to the user in Blender.
+   Follow-up (user report: "skeleton isn't moved along with spheres"):
+   two real fixes, both in `src/spheres/motion.py`.
+   (a) The *target* armature/mesh in `fabrik.py`'s output only ever
+   reflected TODO 2's plain motion-copy rotations + TODO 3's rigid
+   (dx,dy,dz) shift -- TODO 4/5's additional per-joint corrections only
+   ever moved the drawn spheres, never the actual bones, so the skinned
+   mesh and skeleton visibly diverged from the spheres. Fixed by adding
+   `apply_fabrik_to_armature`: walks the 22-joint tree top-down and
+   rotates each bone (a pure swing/minimal-rotation, no twist added --
+   consistent with the paper's own "minimal twist" assumption, Section 2)
+   to aim from its current head towards `apply_fabrik`'s resolved
+   position for its child joint; since that result is already
+   bone-length-consistent by construction, this reproduces it exactly.
+   `build_fabrik_scene` now reads final sphere positions directly off the
+   corrected armature afterward, replacing the old manual delta-shift.
+   A second, real bug turned up while verifying this: Hips can itself
+   pick up a `solve_penetrations` correction, but `target_armature.
+   location` was only ever set to the rigid (dx,dy,dz) shift, never
+   including that extra Hips-specific delta -- so FABRIK's fixed anchor
+   (`resolved_positions["Hips"]`) silently disagreed with where the
+   armature's actual root sat, and every chain inherited that same
+   constant error outward from the root. Caught via a per-bone
+   before/after-correction debug trace (found repeated identical error
+   values across unrelated bones -- the signature of one shared,
+   unfixed root error propagating everywhere). Fixed by folding
+   `joint_offsets.get("Hips", 0.0)` into `target_armature.location`'s Z
+   before running the armature correction. After both fixes, per-edge
+   bone-length error measured directly from the posed armature (not the
+   Python-side FABRIK result) is exactly 0.00000m across the *entire*
+   animation for every leg edge, both characters; a residual 1.6-2.6cm
+   remains only at the Spine2->Arm edges (and fades further out to the
+   hands) -- a known, separate limitation, not a new bug: clavicles
+   aren't tracked as their own joint in our reduced skeleton, so real
+   shoulder articulation in the source motion can't be captured by a
+   single straight Spine2->Arm edge.
+   (b) In *every* "two-character" visualization (world_place.py,
+   solve_penetrations.py, fabrik.py -- anywhere build_source_reference_
+   spheres is used), the source (YBot) armature itself stayed at x=0
+   while only its drawn spheres were shifted +1.5m -- so the (visible by
+   default) source skeleton was left behind, disconnected from its own
+   spheres. Fixed by setting `source_armature.location = (x_offset, 0, 0)`
+   once in `build_source_reference_spheres`, and reading sphere positions
+   off `source_armature.matrix_world` (which now naturally includes the
+   offset) instead of adding it manually. Verified all 6 affected output
+   files (`world_place_{Lewis,Ortiz}`, `solve_penetrations_{Lewis,Ortiz}`,
+   `fabrik_{Lewis,Ortiz}`) now show the source armature at exactly
+   (1.5, 0, 0), regenerated in place.
 6. Implement Semantic-Aware Objective and heuristic optimization,
    Regularization, Reconstructing Rotations (paper.pdf, Section 8).
