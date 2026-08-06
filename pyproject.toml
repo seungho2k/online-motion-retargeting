@@ -1,0 +1,20 @@
+[project]
+name = "spheres"
+version = "0.1.0"
+description = "Fit spheres to an FBX rig's mesh using skeleton-guided k-means"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "bpy>=5.0.1",
+    "numpy>=1.26.4",
+]
+
+[project.scripts]
+spheres = "spheres.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/spheres"]
