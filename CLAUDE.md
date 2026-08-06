@@ -60,8 +60,9 @@ Remaining steps, in order:
    `fbx/motion/Praying-Ybot.fbx` -- confirmed same rig/bind pose in
    TODO 1) and using those for source ground height too --
    `build_world_placed_scene()` now takes optional
-   `source_result`/`source_offsets`/`source_specs`; `world_place.py`
-   takes a `source_skin_fbx` arg. Verified numerically after the fix:
+   `source_result`/`source_offsets`/`source_specs` (fit from the source's
+   own file -- see the later TODO 5 follow-up for how that file
+   requirement evolved). Verified numerically after the fix:
    lowest sphere's bottom stays within [-5cm, -1cm] of the ground plane
    across the whole animation for both characters (slight, expected
    penetration -- Section 6.2 / TODO 4 fixes that), vs. the previous
@@ -193,5 +194,49 @@ Remaining steps, in order:
    files (`world_place_{Lewis,Ortiz}`, `solve_penetrations_{Lewis,Ortiz}`,
    `fabrik_{Lewis,Ortiz}`) now show the source armature at exactly
    (1.5, 0, 0), regenerated in place.
+   Follow-up (user request: "add ybot(source) mesh for all double
+   character vis"): all three "two-character" scripts show the source's
+   own mesh alongside its spheres via `build_source_reference_spheres`.
+   First attempt (`import_mesh_retargeted`) re-pointed the mesh's
+   existing Armature modifier at the scene's already-present source
+   motion armature and discarded its own freshly-imported one --
+   verification caught that this silently broke the mesh: vertices came
+   out ~100x too large and frozen (undeformed) across every frame, since
+   each FBX import binds its own global-scale correction to its own
+   objects, which reparenting the modifier alone doesn't carry over.
+   Second attempt (`import_mesh_driven_by`) worked -- kept the mesh
+   parented to its own freshly-imported armature and drove *that*
+   armature's pose from the scene's source armature every frame via
+   `apply_motion_copy_pose` -- but needed a *separate* skinned FBX
+   (fbx/skin/YBot.fbx) purely to get that mesh from, on top of the
+   bones-only fbx/motion/*.fbx driving the animation.
+   Follow-up (user: "would it be easy if i add the motion fbx with the
+   skin of ybot?" / "ive updated the fbx with skin. revert unnecessary
+   changes before, and use those files"): `fbx/motion/*.fbx` now ships
+   with its own baked-in skin (mesh + weights), not bones-only, making
+   `import_mesh_driven_by` and the separate skin-fbx argument entirely
+   unnecessary -- reverted back to just `import_additive` (which now
+   hides any mesh it pulls in by default via a new `hide_mesh` param,
+   since it's auto-parented to the armature it returns and most callers
+   still don't want it shown -- e.g. motion_copy.py, check_motion.py),
+   with `hide_mesh=False` passed explicitly wherever the source mesh
+   should be visible. `world_place.py`/`solve_penetrations.py`/
+   `fabrik.py` collapsed from 3 positional args (source_motion_fbx,
+   source_skin_fbx, target_skin_fbx) to 2 (source_fbx, target_skin_fbx),
+   since one file now covers fitting the source's own ground-height
+   spheres, driving the animation, and supplying the reference mesh, all
+   at once. `check_motion.py` similarly collapsed from 2 args to 1.
+   `fbx/motion/` also gained a second motion clip (Goalkeeper-Ybot.fbx)
+   -- per explicit instruction, not used anywhere; only Praying-Ybot.fbx
+   is wired into any script or example command. Verified via
+   depsgraph-evaluated mesh vertices (not the raw, undeformed base mesh
+   data -- the bug caught in the first, wrong verification pass): with
+   the reverted/simplified code, full-mesh bbox Z still correctly rises
+   from ~0.02 (frame 1, standing, feet on the ground) to ~0.45-0.46
+   (frames 60-150, kneeling, feet lift off the floor) while the head
+   stays roughly level, and both armatures now show up as exactly two
+   objects in the scene (target + source) instead of three (the old
+   approach's extra driven copy). Regenerated all 6 output files, plus
+   `motion_check_YBot.blend`, `motion_copy_{Lewis,Ortiz}.blend`.
 6. Implement Semantic-Aware Objective and heuristic optimization,
    Regularization, Reconstructing Rotations (paper.pdf, Section 8).

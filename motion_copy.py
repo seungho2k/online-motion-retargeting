@@ -24,7 +24,7 @@ from spheres.motion import build_motion_copy_scene, import_additive, sphere_loca
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source_motion_fbx", help="Bones+animation-only FBX to copy rotations from")
+    parser.add_argument("source_motion_fbx", help="Skinned+animated FBX to copy rotations from (its own mesh is hidden -- not part of this comparison)")
     parser.add_argument("target_skin_fbx", help="Skinned mesh FBX to retarget onto (bind pose)")
     parser.add_argument("-o", "--output", default="out/motion_copy.blend")
     args = parser.parse_args(argv)

@@ -1,8 +1,10 @@
 """TODO 1 (CLAUDE.md): check that fitted spheres stick to the body
 correctly under animation, by rigidly attaching each sphere to the bone
 that generated it (SphereSpec.joint_a) and re-evaluating that bone's
-transform per frame of a separate motion-only FBX (bones + animation, no
-mesh/skin -- e.g. fbx/motion/*.fbx).
+transform per frame of a separate motion FBX (fbx/motion/*.fbx -- an
+animated, skinned export of the same character, e.g. YBot; earlier in
+this project these files carried no mesh, hence "motion FBX" throughout
+this module, but they're skinned now too).
 
 This is a naive "rigid bind" preview, not the paper's actual motion-copy
 algorithm (CLAUDE.md TODO 2) -- it exists purely to sanity-check that step
@@ -43,27 +45,42 @@ def sphere_local_offsets(
 
 
 def load_motion_armature(filepath: str) -> "bpy.types.Object":
-    """Import a bones+animation-only FBX (no mesh) into a fresh scene and
-    return its armature object."""
+    """Import a motion FBX (fbx/motion/*.fbx -- now skinned, see CLAUDE.md
+    TODO 1 follow-up) into a fresh scene and return its armature object,
+    hiding any mesh that comes along (this is meant for the driving
+    armature only; see import_additive if the mesh is wanted too)."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=filepath)
-    armature = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
+    objs = list(bpy.data.objects)
+    armature = next((o for o in objs if o.type == "ARMATURE"), None)
     if armature is None:
         raise RuntimeError(f"No armature found in {filepath!r}")
+    for o in objs:
+        if o.type == "MESH":
+            o.hide_viewport = True
+            o.hide_render = True
     return armature
 
 
-def import_additive(filepath: str) -> "bpy.types.Object":
+def import_additive(filepath: str, hide_mesh: bool = True) -> "bpy.types.Object":
     """Import an FBX into the *current* scene without clearing it first
     (unlike load_fbx/load_motion_armature), so two rigs can coexist --
-    returns the newly-added armature object."""
+    returns the newly-added armature object. Any mesh that comes along
+    (fbx/motion/*.fbx now carries its own skin) is hidden by default,
+    since most callers only want the driving armature; pass
+    hide_mesh=False to keep it visible instead (e.g. for a source-
+    reference display -- see build_source_reference_spheres)."""
     before = set(bpy.data.objects.keys())
     bpy.ops.import_scene.fbx(filepath=filepath)
-    new_armature = next(
-        (o for o in bpy.data.objects if o.name not in before and o.type == "ARMATURE"), None
-    )
+    new_objs = [o for o in bpy.data.objects if o.name not in before]
+    new_armature = next((o for o in new_objs if o.type == "ARMATURE"), None)
     if new_armature is None:
         raise RuntimeError(f"No armature found in {filepath!r}")
+    if hide_mesh:
+        for o in new_objs:
+            if o.type == "MESH":
+                o.hide_viewport = True
+                o.hide_render = True
     return new_armature
 
 
@@ -657,9 +674,11 @@ def build_source_reference_spheres(
     but shifted sideways by x_offset so it can sit next to a retargeted
     target character in the same scene for a side-by-side comparison of
     source motion vs. retargeted motion. The source armature itself
-    (visible by default -- Blender draws its bones as octahedra) is
-    moved by the same x_offset, so it doesn't get left behind at x=0
-    while its spheres show up next to the target."""
+    (visible by default -- Blender draws its bones as octahedra), and
+    its skinned mesh (auto-parented to it by the FBX importer, now that
+    fbx/motion/*.fbx carries its own skin -- see CLAUDE.md TODO 1
+    follow-up), are moved by the same x_offset, so neither is left
+    behind at x=0 while the spheres show up next to the target."""
     from .blender_export import _get_material
 
     source_armature.location = (x_offset, 0.0, 0.0)

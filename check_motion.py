@@ -1,9 +1,9 @@
-"""TODO 1 (CLAUDE.md): fit spheres on a skin FBX's bind pose, then rigidly
-attach each sphere to its defining bone and play a separate motion-only
-FBX's animation, to check the spheres stick to the body correctly.
+"""TODO 1 (CLAUDE.md): fit spheres on a motion FBX's bind pose, then
+rigidly attach each sphere to its defining bone and play back that same
+file's own animation, to check the spheres stick to the body correctly.
 
 Usage:
-    uv run python check_motion.py fbx/skin/YBot.fbx fbx/motion/Praying-Ybot.fbx -o out/motion_check_YBot.blend
+    uv run python check_motion.py fbx/motion/Praying-Ybot.fbx -o out/motion_check_YBot.blend
 """
 
 import argparse
@@ -18,21 +18,20 @@ from spheres.motion import build_animated_spheres, load_motion_armature, sphere_
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("skin_fbx", help="Skinned mesh FBX to fit spheres on (bind pose)")
-    parser.add_argument("motion_fbx", help="Bones+animation-only FBX to play back")
+    parser.add_argument("source_fbx", help="Skinned+animated FBX to fit spheres on and play back")
     parser.add_argument("-o", "--output", default="out/motion_check_YBot.blend")
     args = parser.parse_args(argv)
 
-    print(f"Loading {args.skin_fbx} ...")
-    scene = load_fbx(args.skin_fbx)
+    print(f"Fitting spheres on {args.source_fbx} ...")
+    scene = load_fbx(args.source_fbx)
     specs = skeleton.build_sphere_specs()
     result = fit_spheres(scene, specs=specs)
     print(f"Fit {len(result.spheres)} spheres.")
 
     offsets = sphere_local_offsets(scene, result, specs)
 
-    print(f"Loading {args.motion_fbx} ...")
-    armature = load_motion_armature(args.motion_fbx)
+    print(f"Loading {args.source_fbx} (fresh scene, for its animation) ...")
+    armature = load_motion_armature(args.source_fbx)
     print(f"  armature: {armature.name}")
 
     print("Baking per-frame sphere keyframes ...")

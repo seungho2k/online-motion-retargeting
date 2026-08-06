@@ -14,7 +14,7 @@ Section 8's semantic-aware objective (TODO 6) is what actually optimizes
 for staying close to them.
 
 Usage:
-    uv run python fabrik.py fbx/motion/Praying-Ybot.fbx fbx/skin/YBot.fbx fbx/skin/Lewis.fbx -o out/fabrik_Lewis.blend
+    uv run python fabrik.py fbx/motion/Praying-Ybot.fbx fbx/skin/Lewis.fbx -o out/fabrik_Lewis.blend
 """
 
 import argparse
@@ -36,16 +36,15 @@ SOURCE_X_OFFSET = 1.5  # meters, so the source reference doesn't overlap the ret
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source_motion_fbx", help="Bones+animation-only FBX to copy rotations from")
-    parser.add_argument("source_skin_fbx", help="Skinned FBX of the *same* rig as source_motion_fbx, used only to fit the source's own ground-height spheres")
+    parser.add_argument("source_fbx", help="Skinned+animated FBX to copy motion from (also fit for its own ground-height spheres, and shown as a reference)")
     parser.add_argument("target_skin_fbx", help="Skinned mesh FBX to retarget onto (bind pose)")
     parser.add_argument("-o", "--output", default="out/fabrik.blend")
     args = parser.parse_args(argv)
 
     specs = skeleton.build_sphere_specs()
 
-    print(f"Fitting spheres on {args.source_skin_fbx} (source's own, for ground height) ...")
-    source_fit_scene = load_fbx(args.source_skin_fbx)
+    print(f"Fitting spheres on {args.source_fbx} (source's own, for ground height) ...")
+    source_fit_scene = load_fbx(args.source_fbx)
     source_result = fit_spheres(source_fit_scene, specs=specs)
     source_offsets = sphere_local_offsets(source_fit_scene, source_result, specs)
 
@@ -59,8 +58,8 @@ def main(argv: list[str] | None = None) -> None:
     target_scene = load_fbx(args.target_skin_fbx)
     target_armature = target_scene.armature
 
-    print(f"Loading {args.source_motion_fbx} (additive) ...")
-    source_armature = import_additive(args.source_motion_fbx)
+    print(f"Loading {args.source_fbx} (additive, mesh kept visible) ...")
+    source_armature = import_additive(args.source_fbx, hide_mesh=False)
 
     print("Retargeting + placing in world + solving penetrations + FABRIK, frame-by-frame ...")
     build_fabrik_scene(
@@ -74,7 +73,7 @@ def main(argv: list[str] | None = None) -> None:
         specs,
     )
 
-    print(f"Adding source (YBot) reference spheres, offset +{SOURCE_X_OFFSET}m X ...")
+    print(f"Adding source reference spheres + mesh, offset +{SOURCE_X_OFFSET}m X ...")
     build_source_reference_spheres(
         source_result, source_offsets, source_armature, x_offset=SOURCE_X_OFFSET
     )
