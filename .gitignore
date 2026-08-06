@@ -11,3 +11,6 @@ wheels/
 
 # Generated output
 out/
+
+# macOS
+.DS_Store
