@@ -24,11 +24,11 @@ A link sphere is named after its starting joint (e.g. the Hips-Spine link's sphe
 
 Exceptions to the midpoint rule:
 - LeftSpine2/RightSpine2 (from the Spine2-Neck link): initial center is the left/right shoulder joint's position instead of the midpoint, since Spine2 covers the bilaterally symmetric chest/shoulder area.
-- Toe_End and HandMiddle4 are marker bones with no skin weight of their own, so their sphere uses the *previous* bone in the chain as its related mesh instead (ToeBase, HandMiddle3): the Toe link is ToeBase-Toe_End, and the Middle4 link is HandMiddle3-HandMiddle4.
-- Hand and Foot links extend one bone further out than the limb chain (toward the middle finger / toe) rather than sitting at a lone joint: Foot-ToeBase and Hand-HandMiddle1.
+- Toe_End and HandIndex4 are marker bones with no skin weight of their own, so their sphere uses the *previous* bone in the chain as its related mesh instead (ToeBase, HandIndex3): the Toe link is ToeBase-Toe_End, and the Index4 link is HandIndex3-HandIndex4.
+- Hand and Foot links extend one bone further out than the limb chain (toward the index finger / toe) rather than sitting at a lone joint: Foot-ToeBase and Hand-HandIndex1.
 
 ### On Links (Between two joints)
 
-- End Effector Links (use 1 sphere): (Left/Right)Foot-ToeBase, ToeBase-Toe_End, Hand-HandMiddle1, HandMiddle3-HandMiddle4
+- End Effector Links (use 1 sphere): (Left/Right)Foot-ToeBase, ToeBase-Toe_End, Hand-HandIndex1, HandIndex3-HandIndex4 (index finger, not middle -- see skeleton.py's `hand_tip_bone()`; some rigs have no middle finger chain at all, and the paper's own Table 5 doesn't specify which finger)
 - Limb Links (use 3 spheres): (Left/Right)UpLeg-Leg, Leg-Foot, Arm-ForeArm, ForeArm-Hand
 - Spine Links (use 1 sphere): Hips-Spine, Spine-Spine1, Spine1-Spine2, Spine2-Neck (split into a Left/Right pair, see exceptions above), Neck-Head, Head-HeadTop_End

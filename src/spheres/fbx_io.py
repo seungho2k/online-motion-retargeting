@@ -25,7 +25,12 @@ class SceneData:
     points: list[SkinnedPoint]
 
 
-def load_fbx(filepath: str, mesh_names: "list[str] | None" = None) -> SceneData:
+def load_fbx(filepath: str, mesh_names: "list[str] | None" = None, hide_mesh: bool = True) -> SceneData:
+    """hide_mesh (default True) hides the imported skin mesh in the
+    viewport/render -- callers that build a visualization scene generally
+    want just the spheres/skeleton visible by default; pass
+    hide_mesh=False to keep it shown. Hiding doesn't affect vertex
+    sampling below, which reads mesh data directly, not the viewport."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=filepath)
 
@@ -39,6 +44,11 @@ def load_fbx(filepath: str, mesh_names: "list[str] | None" = None) -> SceneData:
         mesh_objects = [o for o in mesh_objects if o.name in wanted]
     if not mesh_objects:
         raise RuntimeError(f"No skinned mesh found in {filepath!r}")
+
+    if hide_mesh:
+        for mesh_obj in mesh_objects:
+            mesh_obj.hide_viewport = True
+            mesh_obj.hide_render = True
 
     bone_world_head = {
         bone.name: np.array(armature.matrix_world @ bone.head_local, dtype=np.float64)

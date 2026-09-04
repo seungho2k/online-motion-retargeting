@@ -10,18 +10,37 @@ from dataclasses import dataclass
 SIDES = ("Left", "Right")
 
 # End effector links: bone pairs -> one sphere each, at the midpoint,
-# named after the starting joint. Toe_End and HandMiddle4 are marker/tip
+# named after the starting joint. Toe_End and HandIndex4 are marker/tip
 # bones with no skin weight of their own (see kmeans.py's spatial
 # fallback), so their sphere is defined by the *previous* bone in the
-# chain instead (ToeBase, HandMiddle3), which does carry real weight.
-# Hand and Foot reach one bone further out (toward the middle finger /
+# chain instead (ToeBase, HandIndex3), which does carry real weight.
+# Hand and Foot reach one bone further out (toward the tracked finger /
 # toe) rather than sitting at a lone joint.
-END_EFFECTOR_LINKS = [
-    ("Foot", "ToeBase"),
-    ("ToeBase", "Toe_End"),
-    ("Hand", "HandMiddle1"),
-    ("HandMiddle3", "HandMiddle4"),
-]
+#
+# The hand-tip joint/sphere tracks the index finger, not middle: some
+# rigs (Peasant.fbx, Mixamo-style) have no middle finger chain at all,
+# while every character tested so far does have an index chain, so
+# standardizing on index avoids a per-character fallback entirely (this
+# used to be middle-by-default with an index-finger fallback just for
+# Peasant; simplified to index-always once that was confirmed to work
+# uniformly). hand_tip_bone()/end_effector_links() are the single source
+# of truth other modules (motion.py's parent-tree + FABRIK chain
+# builder, semantic.py's limb_chains) call into, so this only needs
+# changing in one place.
+
+
+def hand_tip_bone(side: str) -> str:
+    """Canonical name of the tracked hand-tip joint, e.g. 'LeftHandIndex3'."""
+    return f"{side}HandIndex3"
+
+
+def end_effector_links() -> list[tuple[str, str]]:
+    return [
+        ("Foot", "ToeBase"),
+        ("ToeBase", "Toe_End"),
+        ("Hand", "HandIndex1"),
+        ("HandIndex3", "HandIndex4"),
+    ]
 
 # Limb links: bone pairs -> 3 spheres at 1/6, 1/2 and 5/6 of the way
 # between the two joints.
@@ -90,7 +109,7 @@ def build_sphere_specs() -> list[SphereSpec]:
     specs: list[SphereSpec] = []
 
     for side in SIDES:
-        for a, b in END_EFFECTOR_LINKS:
+        for a, b in end_effector_links():
             name_a, name_b = _side_name(side, a), _side_name(side, b)
             specs.append(
                 SphereSpec(

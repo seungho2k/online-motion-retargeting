@@ -6,12 +6,13 @@ import sys
 from .blender_export import build_point_clouds, build_scene, save_blend
 from .fbx_io import load_fbx
 from .kmeans import fit_spheres
+from .motion import character_name
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Fit spheres to an FBX rig's mesh (SPEC.md).")
     parser.add_argument("fbx", nargs="?", default="fbx/Praying-Ybot.fbx", help="Input FBX file")
-    parser.add_argument("-o", "--output", default="out/spheres.blend", help="Output .blend file")
+    parser.add_argument("-o", "--output", default=None, help="Default: out/spheres/<Character>.blend")
     parser.add_argument("--max-iterations", type=int, default=1)
     parser.add_argument(
         "--mesh",
@@ -36,6 +37,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
+    if args.output is None:
+        args.output = f"out/spheres/{character_name(args.fbx)}.blend"
 
     print(f"Loading {args.fbx} ...")
     scene = load_fbx(args.fbx, mesh_names=args.mesh)

@@ -11,8 +11,21 @@ This intentionally breaks bone-length rigidity (that's what FABRIK, TODO
 5, is for -- not yet applied here), so some visible stretching/kinking at
 this stage is expected, not a bug.
 
+Not part of the standard "run everything" pipeline: fabrik.py's own
+build_fabrik_scene already runs this exact step internally as its own
+starting point, so 3_fabrik.blend alone shows this stage's result too
+(pre-FABRIK) implicitly -- run this script standalone only if you
+specifically want to inspect the penetration-solved-but-not-yet-FABRIK'd
+pose in isolation.
+
+Output defaults to out/<Motion>_<Rig>-to-<Character>/3_solve_penetrations.blend
+(sharing its numeric prefix with fabrik.py's 3_fabrik.blend -- both are
+part of the same Section 6.2 "solving penetrations" step), derived from
+the input filenames -- pass -o to override.
+
 Usage:
-    uv run python solve_penetrations.py fbx/motion/Praying-Ybot.fbx fbx/skin/Lewis.fbx -o out/solve_penetrations_Lewis.blend
+    uv run python solve_penetrations.py fbx/motion/Praying-Ybot.fbx fbx/skin/Ortiz.fbx
+    # -> out/Praying_Ybot-to-Ortiz/3_solve_penetrations.blend
 """
 
 import argparse
@@ -25,7 +38,9 @@ from spheres.kmeans import fit_spheres
 from spheres.motion import (
     build_penetration_solved_scene,
     build_source_reference_spheres,
+    character_name,
     import_additive,
+    motion_and_source_name,
     sphere_local_offsets,
 )
 
@@ -36,8 +51,13 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source_fbx", help="Skinned+animated FBX to copy motion from (also fit for its own ground-height spheres, and shown as a reference)")
     parser.add_argument("target_skin_fbx", help="Skinned mesh FBX to retarget onto (bind pose)")
-    parser.add_argument("-o", "--output", default="out/solve_penetrations.blend")
+    parser.add_argument("-o", "--output", default=None, help="Default: out/<Motion>_<Rig>-to-<Character>/3_solve_penetrations.blend")
     args = parser.parse_args(argv)
+
+    if args.output is None:
+        motion, rig = motion_and_source_name(args.source_fbx)
+        target = character_name(args.target_skin_fbx)
+        args.output = f"out/{motion}_{rig}-to-{target}/3_solve_penetrations.blend"
 
     specs = skeleton.build_sphere_specs()
 
@@ -56,8 +76,8 @@ def main(argv: list[str] | None = None) -> None:
     target_scene = load_fbx(args.target_skin_fbx)
     target_armature = target_scene.armature
 
-    print(f"Loading {args.source_fbx} (additive, mesh kept visible) ...")
-    source_armature = import_additive(args.source_fbx, hide_mesh=False)
+    print(f"Loading {args.source_fbx} (additive, mesh hidden by default) ...")
+    source_armature = import_additive(args.source_fbx)
 
     print("Retargeting + placing in world + solving penetrations, frame-by-frame ...")
     build_penetration_solved_scene(

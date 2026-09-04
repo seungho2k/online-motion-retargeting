@@ -2,6 +2,7 @@
 and inspected directly in Blender."""
 
 import colorsys
+from pathlib import Path
 
 import bpy
 import numpy as np
@@ -151,4 +152,5 @@ def build_point_clouds(result: FitResult, dot_radius: float | None = None) -> No
 
 
 def save_blend(filepath: str) -> None:
+    Path(filepath).parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=filepath)

@@ -88,13 +88,20 @@ def _resolve_positions(
     return positions
 
 
-def _dominant_bone_points(scene: SceneData) -> dict[str, np.ndarray]:
+def _dominant_bone_points(scene: SceneData, specs: "list[skeleton.SphereSpec]") -> dict[str, np.ndarray]:
     """mentioned bone -> (N, 3) array of world positions of the mesh
     vertices whose skin weight is dominated by that *exact* bone. No
     folding of child bones (fingers, shoulder, toe base, ...) onto a
     parent -- only vertices actually carried by the mentioned bone's own
-    vertex group count."""
-    mentioned = skeleton.mentioned_bones()
+    vertex group count.
+
+    Takes `specs` (the actual list fit_spheres() is using) rather than
+    calling skeleton.mentioned_bones() itself, so this always matches
+    whatever specs a caller passed in -- otherwise a caller-supplied
+    `specs` list with different joint_a names than the default would
+    silently look up the wrong (stale, default-derived) vertex groups
+    here, leaving the affected sphere with zero related points."""
+    mentioned = {spec.joint_a for spec in specs}
     # Vertex-group names carry the FBX prefix (e.g. "mixamorig:LeftArm"),
     # so match by suffix.
     lookup = {name.lower(): name for name in mentioned}
@@ -248,7 +255,7 @@ def fit_spheres(
     joint_positions = _resolve_positions(scene, specs)
     all_points = np.array([p.position for p in scene.points])
 
-    dominant = _dominant_bone_points(scene)
+    dominant = _dominant_bone_points(scene, specs)
 
     # sphere name -> skin-weight-dominant vertices of its defining bone,
     # i.e. its "related mesh" (SPEC.md step 2). For links, the connecting

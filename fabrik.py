@@ -13,8 +13,15 @@ expected here (that's the whole point -- rigidity has to win somewhere);
 Section 8's semantic-aware objective (TODO 6) is what actually optimizes
 for staying close to them.
 
+Output defaults to out/<Motion>_<Rig>-to-<Character>/3_fabrik.blend
+(sharing its numeric prefix with solve_penetrations.py's
+3_solve_penetrations.blend -- both are part of the same Section 6.2
+"solving penetrations" step), derived from the input filenames -- pass
+-o to override.
+
 Usage:
-    uv run python fabrik.py fbx/motion/Praying-Ybot.fbx fbx/skin/Lewis.fbx -o out/fabrik_Lewis.blend
+    uv run python fabrik.py fbx/motion/Praying-Ybot.fbx fbx/skin/Ortiz.fbx
+    # -> out/Praying_Ybot-to-Ortiz/3_fabrik.blend
 """
 
 import argparse
@@ -27,7 +34,9 @@ from spheres.kmeans import fit_spheres
 from spheres.motion import (
     build_fabrik_scene,
     build_source_reference_spheres,
+    character_name,
     import_additive,
+    motion_and_source_name,
     sphere_local_offsets,
 )
 
@@ -38,8 +47,33 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source_fbx", help="Skinned+animated FBX to copy motion from (also fit for its own ground-height spheres, and shown as a reference)")
     parser.add_argument("target_skin_fbx", help="Skinned mesh FBX to retarget onto (bind pose)")
-    parser.add_argument("-o", "--output", default="out/fabrik.blend")
+    parser.add_argument("-o", "--output", default=None, help="Default: out/<Motion>_<Rig>-to-<Character>/3_fabrik.blend")
+    parser.add_argument(
+        "--fresh-contact", action="store_true",
+        help="Experimental: use the paper's original per-frame fresh contact-joint pick "
+             "(Eq. 11-15) instead of the sticky+lowpass default, for comparison.",
+    )
+    parser.add_argument(
+        "--smooth-dz", action="store_true",
+        help="Combine with --fresh-contact: keep fresh per-frame contact-joint identity but "
+             "still Gaussian-smooth the resulting dz sequence, instead of leaving it fully "
+             "unsmoothed like --fresh-contact alone.",
+    )
+    parser.add_argument(
+        "--fabrik-warm-start", action="store_true",
+        help="Experimental, opt-in: seed each frame's free-joint FABRIK shape prior from the "
+             "previous frame's own result (see apply_fabrik's docstring). Combined with the "
+             "always-on FabrikHardTransitionSmoother, substantially reduces stage-3 jitter on "
+             "motions with many simultaneous hard/free joint transitions (PushUp) -- but "
+             "measured to make jitter WORSE on ordinary motions with fast single-limb movement "
+             "(Praying). Only pass this for motions like PushUp, not as a general default.",
+    )
     args = parser.parse_args(argv)
+
+    if args.output is None:
+        motion, rig = motion_and_source_name(args.source_fbx)
+        target = character_name(args.target_skin_fbx)
+        args.output = f"out/{motion}_{rig}-to-{target}/3_fabrik.blend"
 
     specs = skeleton.build_sphere_specs()
 
@@ -58,8 +92,8 @@ def main(argv: list[str] | None = None) -> None:
     target_scene = load_fbx(args.target_skin_fbx)
     target_armature = target_scene.armature
 
-    print(f"Loading {args.source_fbx} (additive, mesh kept visible) ...")
-    source_armature = import_additive(args.source_fbx, hide_mesh=False)
+    print(f"Loading {args.source_fbx} (additive, mesh hidden by default) ...")
+    source_armature = import_additive(args.source_fbx)
 
     print("Retargeting + placing in world + solving penetrations + FABRIK, frame-by-frame ...")
     build_fabrik_scene(
@@ -71,6 +105,9 @@ def main(argv: list[str] | None = None) -> None:
         source_result,
         source_offsets,
         specs,
+        sticky=not args.fresh_contact,
+        smooth=True if args.smooth_dz else None,
+        fabrik_warm_start=args.fabrik_warm_start,
     )
 
     print(f"Adding source reference spheres + mesh, offset +{SOURCE_X_OFFSET}m X ...")
