@@ -1,4 +1,4 @@
-# spheres
+# online-motion-retargeting
 
 Sphere-based motion retargeting.
 
