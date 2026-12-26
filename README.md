@@ -1,6 +1,6 @@
 # online-motion-retargeting
 
-Sphere-based motion retargeting.
+Sphere-based motion retargeting. [(Paper)](https://doi.org/10.1145/3763351)
 
 <img src="./demo.png">
 
